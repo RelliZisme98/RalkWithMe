@@ -159,6 +159,23 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
     setSaving(true);
     setError(null);
     try {
+      let finalImageUrl: string | null = imagePreview || null;
+      if (finalImageUrl && finalImageUrl.startsWith("data:image/")) {
+        const upRes = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_base64: finalImageUrl,
+            mime_type: imageMime || "image/jpeg",
+            folder: "workouts",
+          }),
+        });
+        if (upRes.ok) {
+          const upData = await upRes.json();
+          if (upData?.url) finalImageUrl = upData.url;
+        }
+      }
+
       const payload = {
         ...(initialWorkout ? { id: initialWorkout.id } : {}),
         log_date: targetDate,
@@ -166,7 +183,7 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
         source,
         title: title.trim(),
         video_url: videoUrl.trim() || null,
-        image_url: imagePreview || null,
+        image_url: finalImageUrl,
         start_time: startTime || null,
         end_time: endTime || null,
         duration_min: Number(durationMin) || 0,

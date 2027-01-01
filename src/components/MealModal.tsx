@@ -204,11 +204,28 @@ export default function MealModal({
         .map((t) => t.trim())
         .filter(Boolean);
 
+      let finalImageUrl: string | null = imagePreview || null;
+      if (finalImageUrl && finalImageUrl.startsWith("data:image/")) {
+        const upRes = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_base64: finalImageUrl,
+            mime_type: imageMime || "image/jpeg",
+            folder: "meals",
+          }),
+        });
+        if (upRes.ok) {
+          const upData = await upRes.json();
+          if (upData?.url) finalImageUrl = upData.url;
+        }
+      }
+
       const payload = {
         ...(initialMeal ? { id: initialMeal.id } : { log_date: logDate }),
         meal_type: mealType,
         description: description.trim(),
-        image_url: imagePreview || null,
+        image_url: finalImageUrl,
         kcal_min: Number(kcalMin) || 0,
         kcal_max: Math.max(Number(kcalMin) || 0, Number(kcalMax) || 0),
         protein_g: Number(proteinG) || 0,
