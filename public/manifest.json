@@ -4,6 +4,14 @@
   "description": "Theo dõi thâm hụt calo, bữa ăn, Google Fit & Emi Wong hướng tới mục tiêu 65kg.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#059669"
+  "background_color": "#0b1120",
+  "theme_color": "#059669",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
