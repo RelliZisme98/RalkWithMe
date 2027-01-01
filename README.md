@@ -12,7 +12,8 @@ Web app cá nhân theo dõi **thâm hụt calo**, **bữa ăn (text / ảnh / `C
 * **Lịch check-in:** Lưới lịch tháng tô màu theo mức thâm hụt, đếm **Streak** liên tiếp, icon ngày tập luyện và xem nhanh / mở nhật ký từng ngày.
 * **Bữa ăn:** Upload / kéo thả / **`Ctrl + V` dán ảnh** món ăn → Gemini tự tính calo `min–max`, macro (P/C/F), natri, tag & lưu ảnh thu nhỏ (có Lightbox xem lớn). Hỗ trợ **Sửa nhanh bằng ngôn ngữ tự nhiên với AI** (*"bỏ quẩy, bỏ hành phi, Pepsi size bé..."*) và **Lưu / xóa món quen (Presets)**.
 * **Tập luyện:** Upload / dán ảnh **Google Fit** → AI tự đọc số bước, km, calo, điểm nhịp tim, pace và **cảnh báo lệch ngày** kèm nút chuyển lưu đúng ngày. Hỗ trợ sửa/xóa buổi tập và nút chọn nhanh bài **Emi Wong**.
-* **Biểu đồ & PT:** 3 sub-tab (*Năng lượng & Thâm hụt*, *Vận động & Nhịp tim*, *Cân nặng & Macro*) lọc theo `7 / 14 / 30 ngày`, dự phóng số tuần chạm cân mục tiêu.
+* **Biểu đồ & PT:** 4 sub-tab (*Năng lượng & Thâm hụt*, *Vận động & Nhịp tim*, *Cân nặng & Macro*, ***Thống kê & Kỷ lục***) hỗ trợ cả nút nhanh `7 / 14 / 30 ngày` lẫn lọc tùy chỉnh **`Từ ngày → Đến ngày`**, dự phóng số tuần chạm cân mục tiêu, 5 thẻ kỷ lục cá nhân (PR), tỷ lệ giữ nhịp (%) và bảng chi tiết từng ngày.
+* **PWA & Web Icon:** Tích hợp sẵn favicon SVG (`src/app/icon.svg`) và icon cài app điện thoại (`public/icon.svg`, `public/manifest.json`).
 * **Tự tính BMR / TDEE (Mifflin-St Jeor):** Cập nhật trực tiếp (`onChange`) ngay trong form **Cài đặt mục tiêu cá nhân**.
 
 ---
