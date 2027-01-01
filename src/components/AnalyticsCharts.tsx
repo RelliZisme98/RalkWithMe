@@ -18,7 +18,7 @@ import {
   PieChart,
   Pie,
 } from "recharts";
-import { Flame, Footprints, HeartPulse, TrendingDown, Target } from "lucide-react";
+import { Flame, Footprints, HeartPulse, TrendingDown, Target, Trophy, Award, CalendarCheck } from "lucide-react";
 import { formatNumber, formatShortDate } from "@/lib/domain";
 import type { DaySummary, UserProfile } from "@/lib/types";
 
@@ -29,7 +29,7 @@ interface AnalyticsChartsProps {
 }
 
 type RangeKey = 7 | 14 | 30 | "custom";
-type ChartSubTab = "energy" | "activity" | "body";
+type ChartSubTab = "energy" | "activity" | "body" | "records";
 
 export default function AnalyticsCharts({ history, profile, tagStats }: AnalyticsChartsProps) {
   const [range, setRange] = useState<RangeKey>(14);
@@ -162,6 +162,53 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
   const projectedWeeks =
     avgDeficit > 50 ? Math.ceil((remainingKg * 7700) / (avgDeficit * 7)) : null;
 
+  // Personal Records & Consistency Stats for selected range
+  const records = useMemo(() => {
+    const maxStepsDay = sliced.reduce<DaySummary | null>(
+      (best, d) => (d.total_steps > (best?.total_steps || 0) ? d : best),
+      null
+    );
+    const maxDistDay = sliced.reduce<DaySummary | null>(
+      (best, d) => (d.total_distance_km > (best?.total_distance_km || 0) ? d : best),
+      null
+    );
+    const maxDeficitDay = daysWithMeals.reduce<DaySummary | null>(
+      (best, d) => (d.deficit_avg > (best?.deficit_avg ?? -Infinity) ? d : best),
+      null
+    );
+    const minIntakeDay = daysWithMeals.reduce<DaySummary | null>(
+      (best, d) => (d.in_kcal_avg < (best?.in_kcal_avg ?? Infinity) ? d : best),
+      null
+    );
+    const withWeight = sliced.filter((d) => d.weight_kg !== null);
+    const minWeightDay = withWeight.reduce<DaySummary | null>(
+      (best, d) => ((d.weight_kg ?? Infinity) < (best?.weight_kg ?? Infinity) ? d : best),
+      null
+    );
+
+    const totalDays = Math.max(1, sliced.length);
+    const pctDeficit = Math.round((daysWithMeals.filter((d) => d.deficit_avg >= 200).length / totalDays) * 100);
+    const pctWorkout = Math.round((sliced.filter((d) => d.workout_count > 0).length / totalDays) * 100);
+    const pct10k = Math.round((sliced.filter((d) => d.total_steps >= 10000).length / totalDays) * 100);
+    const totalOutKcal = sliced.reduce((s, d) => s + d.out_kcal_avg, 0);
+    const totalSteps = sliced.reduce((s, d) => s + d.total_steps, 0);
+    const totalDist = Number(sliced.reduce((s, d) => s + d.total_distance_km, 0).toFixed(2));
+
+    return {
+      maxStepsDay,
+      maxDistDay,
+      maxDeficitDay,
+      minIntakeDay,
+      minWeightDay,
+      pctDeficit,
+      pctWorkout,
+      pct10k,
+      totalOutKcal,
+      totalSteps,
+      totalDist,
+    };
+  }, [sliced, daysWithMeals]);
+
   return (
     <div className="space-y-5">
       {/* Controls Bar: Sub-tabs + Range */}
@@ -171,6 +218,7 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
             { id: "energy" as ChartSubTab, label: "Năng lượng & Thâm hụt" },
             { id: "activity" as ChartSubTab, label: "Vận động & Nhịp tim" },
             { id: "body" as ChartSubTab, label: "Cân nặng & Macro" },
+            { id: "records" as ChartSubTab, label: "Thống kê & Kỷ lục" },
           ].map((t) => (
             <button
               key={t.id}
@@ -638,6 +686,177 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
                   Chưa có dữ liệu tag món ăn.
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ================= SUB-TAB 4: STATS & RECORDS ================= */}
+      {subTab === "records" && (
+        <div className="space-y-5">
+          {/* Personal Records */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {[
+              {
+                label: "Nhiều bước nhất",
+                value: records.maxStepsDay ? `${formatNumber(records.maxStepsDay.total_steps)}` : "—",
+                sub: records.maxStepsDay ? formatShortDate(records.maxStepsDay.log_date) : "",
+                color: "text-sky-600 dark:text-sky-400",
+                icon: Footprints,
+              },
+              {
+                label: "Xa nhất (km)",
+                value: records.maxDistDay ? `${records.maxDistDay.total_distance_km} km` : "—",
+                sub: records.maxDistDay ? formatShortDate(records.maxDistDay.log_date) : "",
+                color: "text-indigo-600 dark:text-indigo-400",
+                icon: Award,
+              },
+              {
+                label: "Thâm hụt cao nhất",
+                value: records.maxDeficitDay
+                  ? `+${formatNumber(records.maxDeficitDay.deficit_avg)}`
+                  : "—",
+                sub: records.maxDeficitDay ? `${formatShortDate(records.maxDeficitDay.log_date)} (kcal)` : "",
+                color: "text-emerald-600 dark:text-emerald-400",
+                icon: Trophy,
+              },
+              {
+                label: "Nạp gọn nhất",
+                value: records.minIntakeDay
+                  ? `${formatNumber(records.minIntakeDay.in_kcal_avg)}`
+                  : "—",
+                sub: records.minIntakeDay ? `${formatShortDate(records.minIntakeDay.log_date)} (kcal)` : "",
+                color: "text-teal-600 dark:text-teal-400",
+                icon: TrendingDown,
+              },
+              {
+                label: "Cân nhẹ nhất",
+                value: records.minWeightDay?.weight_kg ? `${records.minWeightDay.weight_kg} kg` : "—",
+                sub: records.minWeightDay ? formatShortDate(records.minWeightDay.log_date) : "",
+                color: "text-amber-600 dark:text-amber-400",
+                icon: Target,
+              },
+            ].map((r) => {
+              const Icon = r.icon;
+              return (
+                <div
+                  key={r.label}
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm"
+                >
+                  <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <Icon className={`w-3.5 h-3.5 ${r.color}`} />
+                    {r.label}
+                  </div>
+                  <div className={`text-xl font-bold mt-1.5 ${r.color}`}>{r.value}</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{r.sub}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Consistency & Cumulative Totals */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3.5">
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                <CalendarCheck className="w-4 h-4 text-emerald-500" /> Tỷ lệ giữ nhịp ({sliced.length} ngày)
+              </h3>
+              {[
+                { label: "Ngày thâm hụt đẹp (≥ +200 kcal)", pct: records.pctDeficit, color: "bg-emerald-500" },
+                { label: "Ngày có tập luyện", pct: records.pctWorkout, color: "bg-indigo-500" },
+                { label: "Ngày chạm mốc ≥ 10.000 bước", pct: records.pct10k, color: "bg-sky-500" },
+              ].map((row) => (
+                <div key={row.label}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-600 dark:text-slate-300 font-medium">{row.label}</span>
+                    <span className="font-bold text-slate-900 dark:text-slate-100">{row.pct}%</span>
+                  </div>
+                  <div className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className={`h-full ${row.color} rounded-full transition-all`} style={{ width: `${row.pct}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-3">
+              <h3 className="font-bold text-slate-900 dark:text-slate-100">
+                Tổng tích lũy trong khoảng đã chọn
+              </h3>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Tổng bước</div>
+                  <div className="text-lg font-bold text-sky-600 dark:text-sky-400 mt-0.5">
+                    {formatNumber(records.totalSteps)}
+                  </div>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Tổng quãng</div>
+                  <div className="text-lg font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                    {records.totalDist} km
+                  </div>
+                </div>
+                <div className="bg-slate-50 dark:bg-slate-800/60 rounded-xl p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Đốt từ tập</div>
+                  <div className="text-lg font-bold text-orange-500 mt-0.5">
+                    {formatNumber(records.totalOutKcal)}
+                  </div>
+                </div>
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                Tương đương <strong className="text-emerald-600 dark:text-emerald-400">~{(records.totalOutKcal / 7700).toFixed(2)} kg mỡ</strong> đốt riêng từ các buổi tập luyện!
+              </div>
+            </div>
+          </div>
+
+          {/* Daily Summary Table */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 mb-3">
+              Bảng chi tiết từng ngày
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
+                    <th className="py-2 pr-3 font-semibold">Ngày</th>
+                    <th className="py-2 px-2 font-semibold text-right">Nạp (TB)</th>
+                    <th className="py-2 px-2 font-semibold text-right">Tập (kcal)</th>
+                    <th className="py-2 px-2 font-semibold text-right">Bước</th>
+                    <th className="py-2 px-2 font-semibold text-right">Thâm hụt</th>
+                    <th className="py-2 pl-2 font-semibold text-right">Cân nặng</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {[...sliced].reverse().map((d) => (
+                    <tr key={d.log_date} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="py-2.5 pr-3 font-semibold text-slate-800 dark:text-slate-200">
+                        {formatShortDate(d.log_date)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                        {formatNumber(d.in_kcal_avg)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-orange-500 font-medium">
+                        {formatNumber(d.out_kcal_avg)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right tabular-nums text-sky-600 dark:text-sky-400">
+                        {formatNumber(d.total_steps)}
+                      </td>
+                      <td
+                        className={`py-2.5 px-2 text-right tabular-nums font-bold ${
+                          d.deficit_avg >= 200
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : d.deficit_avg >= 0
+                              ? "text-sky-600 dark:text-sky-400"
+                              : "text-amber-600 dark:text-amber-400"
+                        }`}
+                      >
+                        {d.deficit_avg > 0 ? "+" : ""}
+                        {formatNumber(d.deficit_avg)}
+                      </td>
+                      <td className="py-2.5 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                        {d.weight_kg ? `${d.weight_kg} kg` : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
