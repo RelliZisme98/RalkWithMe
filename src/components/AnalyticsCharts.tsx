@@ -28,13 +28,32 @@ interface AnalyticsChartsProps {
   tagStats: { tag: string; count: number; total_kcal: number }[];
 }
 
-type RangeKey = 7 | 14 | 30;
+type RangeKey = 7 | 14 | 30 | "custom";
 type ChartSubTab = "energy" | "activity" | "body";
 
 export default function AnalyticsCharts({ history, profile, tagStats }: AnalyticsChartsProps) {
   const [range, setRange] = useState<RangeKey>(14);
   const [subTab, setSubTab] = useState<ChartSubTab>("energy");
   const [isDark, setIsDark] = useState(false);
+
+  const activeHistory = useMemo(
+    () => history.filter((d) => d.meal_count > 0 || d.workout_count > 0 || d.weight_kg !== null),
+    [history]
+  );
+
+  const minDate = activeHistory[0]?.log_date || "";
+  const maxDate = activeHistory[activeHistory.length - 1]?.log_date || "";
+
+  const [fromDate, setFromDate] = useState<string>(minDate);
+  const [toDate, setToDate] = useState<string>(maxDate);
+
+  useEffect(() => {
+    if (range !== "custom" && activeHistory.length > 0) {
+      const sub = activeHistory.slice(-range);
+      setFromDate(sub[0].log_date);
+      setToDate(sub[sub.length - 1].log_date);
+    }
+  }, [range, activeHistory]);
 
   useEffect(() => {
     const update = () => setIsDark(document.documentElement.classList.contains("dark"));
@@ -68,12 +87,16 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
     },
   };
 
-  const activeHistory = useMemo(
-    () => history.filter((d) => d.meal_count > 0 || d.workout_count > 0 || d.weight_kg !== null),
-    [history]
-  );
-
-  const sliced = useMemo(() => activeHistory.slice(-range), [activeHistory, range]);
+  const sliced = useMemo(() => {
+    if (range === "custom") {
+      return activeHistory.filter((d) => {
+        if (fromDate && d.log_date < fromDate) return false;
+        if (toDate && d.log_date > toDate) return false;
+        return true;
+      });
+    }
+    return activeHistory.slice(-range);
+  }, [activeHistory, range, fromDate, toDate]);
 
   const chartData = useMemo(
     () =>
@@ -163,20 +186,47 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
           ))}
         </div>
 
-        <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl">
-          {([7, 14, 30] as RangeKey[]).map((r) => (
-            <button
-              key={r}
-              onClick={() => setRange(r)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
-                range === r
-                  ? "bg-emerald-600 text-white"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-              }`}
-            >
-              {r} ngày
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-2.5 py-1 rounded-xl text-xs">
+            <span className="text-slate-400">Từ</span>
+            <input
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                setRange("custom");
+              }}
+              className="bg-transparent text-slate-800 dark:text-slate-100 font-medium focus:outline-none cursor-pointer"
+            />
+            <span className="text-slate-400">→</span>
+            <input
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(e) => {
+                setToDate(e.target.value);
+                setRange("custom");
+              }}
+              className="bg-transparent text-slate-800 dark:text-slate-100 font-medium focus:outline-none cursor-pointer"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 rounded-xl">
+            {([7, 14, 30] as const).map((r) => (
+              <button
+                key={r}
+                onClick={() => setRange(r)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                  range === r
+                    ? "bg-emerald-600 text-white"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                }`}
+              >
+                {r} ngày
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -184,7 +234,7 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <TrendingDown className="w-3.5 h-3.5 text-emerald-500" /> Thâm hụt TB ({range} ngày)
+            <TrendingDown className="w-3.5 h-3.5 text-emerald-500" /> Thâm hụt TB ({range === "custom" ? `${sliced.length} ngày` : `${range} ngày`})
           </div>
           <div
             className={`text-2xl font-bold mt-1.5 ${
@@ -217,7 +267,7 @@ export default function AnalyticsCharts({ history, profile, tagStats }: Analytic
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-            <Footprints className="w-3.5 h-3.5 text-indigo-500" /> Bước chân TB ({range} ngày)
+            <Footprints className="w-3.5 h-3.5 text-indigo-500" /> Bước chân TB ({range === "custom" ? `${sliced.length} ngày` : `${range} ngày`})
           </div>
           <div className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1.5">
             {formatNumber(avgSteps)}
