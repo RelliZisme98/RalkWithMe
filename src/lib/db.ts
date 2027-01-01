@@ -6,6 +6,21 @@ import {
   computeTagStats,
   createDemoSeed,
 } from "./domain";
+import {
+  isSupabaseRestConfigured,
+  restAddMeal,
+  restAddPreset,
+  restAddWorkout,
+  restDeleteMeal,
+  restDeletePreset,
+  restDeleteWorkout,
+  restEnsureCheckin,
+  restGetDashboardData,
+  restUpdateMeal,
+  restUpdateProfile,
+  restUpdateWorkout,
+  restUpsertCheckin,
+} from "./supabaseRest";
 import type {
   DailyCheckin,
   DashboardPayload,
@@ -24,6 +39,7 @@ declare global {
 }
 
 export function isSupabaseConfigured(): boolean {
+  if (isSupabaseRestConfigured()) return true;
   const url = process.env.DATABASE_URL?.trim();
   return Boolean(url && !url.includes("[PROJECT-REF]") && !url.includes("[PASSWORD]"));
 }
@@ -94,6 +110,7 @@ function numOrNull(v: unknown): number | null {
 }
 
 export async function ensureCheckinRow(date: string): Promise<void> {
+  if (isSupabaseRestConfigured()) return restEnsureCheckin(date);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -119,8 +136,9 @@ export async function ensureCheckinRow(date: string): Promise<void> {
 }
 
 export async function getDashboardData(date: string): Promise<DashboardPayload> {
-  const sql = getSql();
   const geminiConfigured = isGeminiConfigured();
+  if (isSupabaseRestConfigured()) return restGetDashboardData(date, geminiConfigured);
+  const sql = getSql();
 
   if (!sql) {
     const store = getDemoStore();
@@ -329,6 +347,7 @@ export async function getDashboardData(date: string): Promise<DashboardPayload> 
 }
 
 export async function addMeal(input: Omit<Meal, "id" | "kcal_avg">): Promise<Meal> {
+  if (isSupabaseRestConfigured()) return restAddMeal(input);
   const sql = getSql();
   const kcal_avg = Math.round((input.kcal_min + input.kcal_max) / 2);
 
@@ -382,6 +401,7 @@ export async function addMeal(input: Omit<Meal, "id" | "kcal_avg">): Promise<Mea
 }
 
 export async function updateMeal(id: string, patch: Partial<Meal>): Promise<Meal | null> {
+  if (isSupabaseRestConfigured()) return restUpdateMeal(id, patch);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -436,6 +456,7 @@ export async function updateMeal(id: string, patch: Partial<Meal>): Promise<Meal
 }
 
 export async function deleteMeal(id: string): Promise<void> {
+  if (isSupabaseRestConfigured()) return restDeleteMeal(id);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -446,6 +467,7 @@ export async function deleteMeal(id: string): Promise<void> {
 }
 
 export async function addWorkout(input: Omit<Workout, "id" | "kcal_avg">): Promise<Workout> {
+  if (isSupabaseRestConfigured()) return restAddWorkout(input);
   const sql = getSql();
   const kcal_avg = Math.round((input.kcal_min + input.kcal_max) / 2);
 
@@ -503,6 +525,7 @@ export async function addWorkout(input: Omit<Workout, "id" | "kcal_avg">): Promi
 }
 
 export async function updateWorkout(id: string, patch: Partial<Workout>): Promise<Workout | null> {
+  if (isSupabaseRestConfigured()) return restUpdateWorkout(id, patch);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -559,6 +582,7 @@ export async function updateWorkout(id: string, patch: Partial<Workout>): Promis
 }
 
 export async function deleteWorkout(id: string): Promise<void> {
+  if (isSupabaseRestConfigured()) return restDeleteWorkout(id);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -569,6 +593,7 @@ export async function deleteWorkout(id: string): Promise<void> {
 }
 
 export async function upsertCheckin(input: Partial<DailyCheckin> & { log_date: string }): Promise<DailyCheckin> {
+  if (isSupabaseRestConfigured()) return restUpsertCheckin(input);
   const sql = getSql();
   await ensureCheckinRow(input.log_date);
 
@@ -622,6 +647,7 @@ export async function upsertCheckin(input: Partial<DailyCheckin> & { log_date: s
 }
 
 export async function addPreset(input: Omit<PresetItem, "id">): Promise<PresetItem> {
+  if (isSupabaseRestConfigured()) return restAddPreset(input);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -665,6 +691,7 @@ export async function addPreset(input: Omit<PresetItem, "id">): Promise<PresetIt
 }
 
 export async function deletePreset(id: string): Promise<void> {
+  if (isSupabaseRestConfigured()) return restDeletePreset(id);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
@@ -675,6 +702,7 @@ export async function deletePreset(id: string): Promise<void> {
 }
 
 export async function updateProfile(patch: Partial<UserProfile>): Promise<UserProfile> {
+  if (isSupabaseRestConfigured()) return restUpdateProfile(patch);
   const sql = getSql();
   if (!sql) {
     const store = getDemoStore();
