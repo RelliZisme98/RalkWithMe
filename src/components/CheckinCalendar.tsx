@@ -10,6 +10,10 @@ import {
   Scale,
   ArrowRight,
   Trophy,
+  Award,
+  Lock,
+  Sparkles,
+  Target,
 } from "lucide-react";
 import { formatDateVN, formatNumber, todayISO } from "@/lib/domain";
 import type { DaySummary } from "@/lib/types";
@@ -40,15 +44,31 @@ export default function CheckinCalendar({
     return map;
   }, [history]);
 
-  // Compute current streak of consecutive days with meal or workout logged
-  const streak = useMemo(() => {
+  // Compute current & best streak of consecutive days with meal or workout logged
+  const { streak, bestStreak } = useMemo(() => {
     const activeDates = new Set(
       history.filter((h) => h.meal_count > 0 || h.workout_count > 0).map((h) => h.log_date)
     );
-    if (activeDates.size === 0) return 0;
-    const sorted = [...activeDates].sort().reverse();
+    if (activeDates.size === 0) return { streak: 0, bestStreak: 0 };
+    const sorted = [...activeDates].sort();
+
+    // Best streak across entire history
+    let best = 1;
+    let run = 1;
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = new Date(`${sorted[i - 1]}T00:00:00Z`).getTime();
+      const curr = new Date(`${sorted[i]}T00:00:00Z`).getTime();
+      if (curr - prev === 86400000) {
+        run += 1;
+        if (run > best) best = run;
+      } else {
+        run = 1;
+      }
+    }
+
+    // Current streak from latest active date backwards
     let count = 0;
-    let cursor = new Date(`${sorted[0]}T00:00:00Z`);
+    let cursor = new Date(`${sorted[sorted.length - 1]}T00:00:00Z`);
     while (true) {
       const iso = cursor.toISOString().slice(0, 10);
       if (activeDates.has(iso)) {
@@ -58,8 +78,112 @@ export default function CheckinCalendar({
         break;
       }
     }
-    return count;
+    return { streak: count, bestStreak: Math.max(best, count) };
   }, [history]);
+
+  // Compute badges / milestones
+  const badges = useMemo(() => {
+    const maxSteps = history.reduce((m, h) => Math.max(m, h.total_steps), 0);
+    const heartPoints7d = history.slice(-7).reduce((s, h) => s + h.total_heart_points, 0);
+    const weights = history.map((h) => h.weight_kg).filter((w): w is number => w !== null);
+    const minWeight = weights.length > 0 ? Math.min(...weights) : null;
+
+    const list = [
+      {
+        id: "streak3",
+        title: "Khởi động 3 ngày",
+        desc: "Check-in 3 ngày liên tiếp",
+        unlocked: bestStreak >= 3,
+        progress: `${Math.min(3, bestStreak)}/3 ngày`,
+        pct: Math.min(100, Math.round((bestStreak / 3) * 100)),
+        color: "from-emerald-500 to-teal-500",
+        icon: Flame,
+      },
+      {
+        id: "streak7",
+        title: "Giữ nhịp 7 ngày",
+        desc: "Chuỗi 1 tuần không đứt gãy",
+        unlocked: bestStreak >= 7,
+        progress: `${Math.min(7, bestStreak)}/7 ngày`,
+        pct: Math.min(100, Math.round((bestStreak / 7) * 100)),
+        color: "from-amber-400 to-orange-500",
+        icon: Flame,
+      },
+      {
+        id: "streak14",
+        title: "Bền bỉ 14 ngày",
+        desc: "2 tuần check-in liên tiếp",
+        unlocked: bestStreak >= 14,
+        progress: `${Math.min(14, bestStreak)}/14 ngày`,
+        pct: Math.min(100, Math.round((bestStreak / 14) * 100)),
+        color: "from-sky-500 to-indigo-500",
+        icon: Award,
+      },
+      {
+        id: "streak30",
+        title: "Thói quen thép 30 ngày",
+        desc: "1 tháng giữ kỷ luật hoàn hảo",
+        unlocked: bestStreak >= 30,
+        progress: `${Math.min(30, bestStreak)}/30 ngày`,
+        pct: Math.min(100, Math.round((bestStreak / 30) * 100)),
+        color: "from-violet-500 to-purple-600",
+        icon: Trophy,
+      },
+      {
+        id: "who150",
+        title: "Vượt chuẩn WHO",
+        desc: "≥ 150 điểm nhịp tim / 7 ngày",
+        unlocked: heartPoints7d >= 150,
+        progress: `${Math.min(150, heartPoints7d)}/150 pts`,
+        pct: Math.min(100, Math.round((heartPoints7d / 150) * 100)),
+        color: "from-indigo-500 to-blue-600",
+        icon: Sparkles,
+      },
+      {
+        id: "steps10k",
+        title: "Mốc 10.000 bước",
+        desc: "Chạm ≥ 10k bước trong 1 ngày",
+        unlocked: maxSteps >= 10000,
+        progress: `${formatNumber(Math.min(10000, maxSteps))}/10.000`,
+        pct: Math.min(100, Math.round((maxSteps / 10000) * 100)),
+        color: "from-sky-400 to-cyan-500",
+        icon: Footprints,
+      },
+      {
+        id: "w69",
+        title: "Cột mốc 69 kg",
+        desc: "Xuống ≤ 69,0 kg lần đầu",
+        unlocked: minWeight !== null && minWeight <= 69,
+        progress: minWeight !== null ? (minWeight <= 69 ? "Đã đạt" : `Hiện min ${minWeight} kg`) : "Chưa cân",
+        pct: minWeight !== null ? (minWeight <= 69 ? 100 : Math.max(0, Math.round(((76 - minWeight) / 7) * 100))) : 0,
+        color: "from-emerald-500 to-green-600",
+        icon: Scale,
+      },
+      {
+        id: "w67",
+        title: "Cột mốc 67 kg",
+        desc: "Xuống ≤ 67,0 kg",
+        unlocked: minWeight !== null && minWeight <= 67,
+        progress: minWeight !== null ? (minWeight <= 67 ? "Đã đạt" : `Còn ${(minWeight - 67).toFixed(1)} kg`) : "Chưa cân",
+        pct: minWeight !== null ? (minWeight <= 67 ? 100 : Math.max(0, Math.round(((76 - minWeight) / 9) * 100))) : 0,
+        color: "from-teal-500 to-emerald-600",
+        icon: Target,
+      },
+      {
+        id: "w65",
+        title: "Về đích 65 kg",
+        desc: "Chinh phục mục tiêu năm 2027!",
+        unlocked: minWeight !== null && minWeight <= 65,
+        progress: minWeight !== null ? (minWeight <= 65 ? "Đã đạt 🎉" : `Còn ${(minWeight - 65).toFixed(1)} kg`) : "Chưa cân",
+        pct: minWeight !== null ? (minWeight <= 65 ? 100 : Math.max(0, Math.round(((76 - minWeight) / 11) * 100))) : 0,
+        color: "from-amber-400 to-rose-500",
+        icon: Trophy,
+      },
+    ];
+    return list;
+  }, [history, bestStreak]);
+
+  const unlockedCount = badges.filter((b) => b.unlocked).length;
 
   const monthCells = useMemo(() => {
     const firstDay = new Date(Date.UTC(viewYear, viewMonth, 1));
@@ -377,6 +501,81 @@ export default function CheckinCalendar({
             Mở nhật ký ngày {formatDateVN(previewDate)}
             <ArrowRight className="w-4 h-4" />
           </button>
+        </div>
+      </div>
+
+      {/* Badges / Milestones Showcase */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-500" />
+              Huy hiệu & Cột mốc
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Kỷ lục streak cao nhất: <strong>{bestStreak} ngày</strong>
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+            Đã mở khóa {unlockedCount}/{badges.length}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {badges.map((b) => {
+            const Icon = b.icon;
+            return (
+              <div
+                key={b.id}
+                className={`rounded-2xl border p-3.5 transition ${
+                  b.unlocked
+                    ? "bg-white dark:bg-slate-800/70 border-emerald-200 dark:border-emerald-800/70 shadow-sm"
+                    : "bg-slate-50/70 dark:bg-slate-800/30 border-slate-200/80 dark:border-slate-800 opacity-80"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                      b.unlocked
+                        ? `bg-gradient-to-br ${b.color} text-white shadow-sm`
+                        : "bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500"
+                    }`}
+                  >
+                    {b.unlocked ? <Icon className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {b.title}
+                      </div>
+                      {b.unlocked && (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {b.desc}
+                    </div>
+                    <div className="mt-2 space-y-1">
+                      <div className="flex justify-between text-[10px] font-semibold">
+                        <span className={b.unlocked ? "text-emerald-600 dark:text-emerald-400" : "text-slate-500 dark:text-slate-400"}>
+                          {b.progress}
+                        </span>
+                        <span className="text-slate-400">{b.pct}%</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-200/70 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            b.unlocked ? `bg-gradient-to-r ${b.color}` : "bg-slate-400 dark:bg-slate-500"
+                          }`}
+                          style={{ width: `${b.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
