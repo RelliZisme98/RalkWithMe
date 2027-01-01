@@ -33,14 +33,35 @@ export function isGeminiConfigured(): boolean {
   return Boolean(key && key !== "your_gemini_api_key_here");
 }
 
+function isCloudflareWorkers(): boolean {
+  return (
+    typeof globalThis !== "undefined" &&
+    "navigator" in globalThis &&
+    (globalThis.navigator as { userAgent?: string } | undefined)?.userAgent === "Cloudflare-Workers"
+  );
+}
+
 function getSql() {
   if (!isSupabaseConfigured()) return null;
+  const onWorkers = isCloudflareWorkers();
+  if (onWorkers) {
+    // On Cloudflare Workers, avoid cross-request global TCP pools and skip pg_type discovery
+    return postgres(process.env.DATABASE_URL!, {
+      ssl: "require",
+      prepare: false, // required for Supabase Transaction Pooler (port 6543)
+      fetch_types: false,
+      max: 1,
+      connect_timeout: 12,
+      idle_timeout: 5,
+    });
+  }
   if (!global.__relliaSql) {
     global.__relliaSql = postgres(process.env.DATABASE_URL!, {
       ssl: "require",
       prepare: false, // required for Supabase Transaction Pooler (port 6543)
+      fetch_types: false,
       max: 5,
-      connect_timeout: 5,
+      connect_timeout: 10,
       idle_timeout: 20,
     });
   }
