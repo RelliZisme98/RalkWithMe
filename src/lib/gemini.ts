@@ -31,10 +31,14 @@ export interface WorkoutAnalysisResult {
   used_fallback: boolean;
 }
 
+export interface InlineImageInput {
+  base64: string;
+  mimeType: string;
+}
+
 async function callGeminiJSON<T>(
   prompt: string,
-  imageBase64?: string | null,
-  mimeType?: string | null
+  images?: InlineImageInput[]
 ): Promise<T | null> {
   if (!isGeminiConfigured()) return null;
 
@@ -43,11 +47,12 @@ async function callGeminiJSON<T>(
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const parts: Array<Record<string, unknown>> = [{ text: prompt }];
-  if (imageBase64 && mimeType) {
-    const cleanBase64 = imageBase64.includes(",") ? imageBase64.split(",")[1] : imageBase64;
+  for (const img of images || []) {
+    if (!img.base64) continue;
+    const cleanBase64 = img.base64.includes(",") ? img.base64.split(",")[1] : img.base64;
     parts.push({
       inline_data: {
-        mime_type: mimeType,
+        mime_type: img.mimeType || "image/jpeg",
         data: cleanBase64,
       },
     });
@@ -142,14 +147,28 @@ function heuristicMealEstimate(description: string): MealAnalysisResult {
 export async function analyzeMealWithAI(
   description: string,
   imageBase64?: string | null,
-  mimeType?: string | null
+  mimeType?: string | null,
+  extraImages?: InlineImageInput[]
 ): Promise<MealAnalysisResult> {
   if (!isGeminiConfigured()) {
     return heuristicMealEstimate(description || "Món ăn từ ảnh");
   }
 
+  const images: InlineImageInput[] = [];
+  if (extraImages && extraImages.length > 0) {
+    images.push(...extraImages);
+  } else if (imageBase64 && mimeType) {
+    images.push({ base64: imageBase64, mimeType });
+  }
+
+  const multiNote =
+    images.length > 1
+      ? `Người dùng gửi ${images.length} ảnh cho CÙNG 1 bữa ăn — hãy cộng gộp năng lượng của tất cả các món xuất hiện trong các ảnh (tránh đếm trùng nếu 2 ảnh chụp cùng 1 món từ góc khác).`
+      : "";
+
   const prompt = `Bạn là chuyên gia dinh dưỡng người Việt Nam hỗ trợ người dùng giảm cân từ 70kg về 65kg.
-Hãy ước tính calo theo khoảng thực tế (kcal_min - kcal_max, không quá rộng) cho món ăn sau (kèm ảnh nếu có).
+Hãy ước tính calo theo khoảng thực tế (kcal_min - kcal_max, không quá rộng) cho bữa ăn sau (kèm ảnh nếu có).
+${multiNote}
 Mô tả người dùng: "${description || "(Không có mô tả text, hãy tự nhận diện từ ảnh)"}"
 
 Trả về DUY NHẤT JSON đúng cấu trúc:
@@ -167,8 +186,7 @@ Trả về DUY NHẤT JSON đúng cấu trúc:
 
   const parsed = await callGeminiJSON<Omit<MealAnalysisResult, "used_fallback">>(
     prompt,
-    imageBase64,
-    mimeType
+    images
   );
   if (!parsed) return heuristicMealEstimate(description);
 
@@ -314,7 +332,8 @@ Trả về DUY NHẤT JSON đúng cấu trúc:
 export async function analyzeWorkoutImageWithAI(
   imageBase64: string,
   mimeType: string,
-  note?: string
+  note?: string,
+  extraImages?: InlineImageInput[]
 ): Promise<WorkoutAnalysisResult> {
   if (!isGeminiConfigured()) {
     return {
@@ -335,9 +354,21 @@ export async function analyzeWorkoutImageWithAI(
     };
   }
 
+  const images: InlineImageInput[] = [];
+  if (extraImages && extraImages.length > 0) {
+    images.push(...extraImages);
+  } else if (imageBase64 && mimeType) {
+    images.push({ base64: imageBase64, mimeType });
+  }
+
   const vnToday = todayISO();
+  const multiNote =
+    images.length > 1
+      ? `Người dùng gửi ${images.length} ảnh — hãy kết hợp thông tin chính xác nhất từ các ảnh (nếu 1 ảnh là buổi tập chi tiết và 1 ảnh là tổng kết ngày/bản đồ, ưu tiên tránh cộng trùng cùng 1 buổi tập).`
+      : "";
   const prompt = `Bạn là trợ lý đọc ảnh chụp màn hình ứng dụng Google Fit / Strava / Apple Fitness.
 Ngày hiện tại theo múi giờ Việt Nam (UTC+7) là: ${vnToday}.
+${multiNote}
 Hãy bóc tách chính xác các chỉ số xuất hiện trong ảnh (đặc biệt chú ý NGÀY ghi trên ảnh để phát hiện nếu người dùng gửi nhầm ảnh ngày hôm trước; nếu ảnh chỉ ghi ngày/tháng không ghi năm thì suy luận năm hợp lý theo mốc ${vnToday}).
 Ghi chú thêm của người dùng: "${note || ""}"
 
@@ -359,8 +390,7 @@ Trả về DUY NHẤT JSON đúng cấu trúc:
 
   const parsed = await callGeminiJSON<Omit<WorkoutAnalysisResult, "used_fallback">>(
     prompt,
-    imageBase64,
-    mimeType
+    images
   );
   if (!parsed) {
     throw new Error("Không đọc được dữ liệu từ ảnh.");

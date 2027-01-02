@@ -12,9 +12,10 @@ import {
   ChevronUp,
   BookmarkPlus,
   Check,
+  Plus,
 } from "lucide-react";
 import { MEAL_TYPE_LABELS, getSuggestedMealType } from "@/lib/domain";
-import { compressImageFile } from "@/lib/imageUtils";
+import { compressImageFile, parseImageUrls, serializeImageUrls } from "@/lib/imageUtils";
 import type { Meal, MealType, SodiumLevel } from "@/lib/types";
 
 interface MealModalProps {
@@ -23,6 +24,11 @@ interface MealModalProps {
   autoFocusPhoto?: boolean;
   onClose: () => void;
   onSaved: () => void;
+}
+
+interface ImageEntry {
+  url: string;
+  mimeType: string;
 }
 
 export default function MealModal({
@@ -44,8 +50,9 @@ export default function MealModal({
   const [sodium, setSodium] = useState<SodiumLevel>(initialMeal?.sodium_level || "normal");
   const [tagsText, setTagsText] = useState((initialMeal?.tags || []).join(", "));
   const [aiNotes, setAiNotes] = useState(initialMeal?.ai_notes || "");
-  const [imagePreview, setImagePreview] = useState<string | null>(initialMeal?.image_url || null);
-  const [imageMime, setImageMime] = useState<string | null>(initialMeal?.image_url ? "image/jpeg" : null);
+  const [images, setImages] = useState<ImageEntry[]>(() =>
+    parseImageUrls(initialMeal?.image_url).map((url) => ({ url, mimeType: "image/jpeg" }))
+  );
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -55,26 +62,28 @@ export default function MealModal({
   const [isDragging, setIsDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const loadFile = useCallback(async (file: File) => {
-    if (!file.type.startsWith("image/")) {
+  const loadFiles = useCallback(async (fileList: File[]) => {
+    const valid = fileList.filter((f) => f.type.startsWith("image/"));
+    if (valid.length === 0) {
       setError("Vui lòng chọn file ảnh (JPG, PNG, WEBP...).");
       return;
     }
-    if (file.size > 12 * 1024 * 1024) {
-      setError("Ảnh tối đa 12 MB.");
-      return;
+    const added: ImageEntry[] = [];
+    for (const file of valid.slice(0, 8)) {
+      if (file.size > 12 * 1024 * 1024) continue;
+      try {
+        const { dataUrl, mimeType } = await compressImageFile(file, 960, 0.72);
+        added.push({ url: dataUrl, mimeType });
+      } catch {
+        // skip invalid file
+      }
     }
-    try {
-      const { dataUrl, mimeType } = await compressImageFile(file, 960, 0.72);
-      setImagePreview(dataUrl);
-      setImageMime(mimeType);
+    if (added.length > 0) {
+      setImages((prev) => [...prev, ...added].slice(0, 8));
       setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không xử lý được ảnh.");
     }
   }, []);
 
-  // Auto-open picker if clicked "Ảnh món AI"
   useEffect(() => {
     if (autoFocusPhoto && fileRef.current) {
       const t = setTimeout(() => fileRef.current?.click(), 120);
@@ -82,42 +91,51 @@ export default function MealModal({
     }
   }, [autoFocusPhoto]);
 
-  // Allow Ctrl + V image paste anywhere inside the modal
+  // Allow Ctrl + V image paste repeatedly to append multiple images
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
+      const files: File[] = [];
       for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (file) {
-            e.preventDefault();
-            loadFile(file);
-            return;
-          }
+        if (items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) files.push(f);
         }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        loadFiles(files);
       }
     };
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
-  }, [loadFile]);
+  }, [loadFiles]);
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) loadFile(file);
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) loadFiles(files);
+    e.target.value = "";
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) loadFile(file);
+    const files = e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) loadFiles(files);
+  };
+
+  const removeImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleAnalyze = async () => {
-    if (!description.trim() && !imagePreview) {
-      setError("Hãy dán ảnh (Ctrl+V), tải ảnh món ăn hoặc nhập mô tả trước khi bấm phân tích AI.");
+    const inlineImages = images
+      .filter((img) => img.url.startsWith("data:image/"))
+      .map((img) => ({ base64: img.url, mime_type: img.mimeType }));
+
+    if (!description.trim() && inlineImages.length === 0) {
+      setError("Hãy tải/dán ảnh món ăn mới (Ctrl+V) hoặc nhập mô tả trước khi bấm phân tích AI.");
       return;
     }
     setAnalyzing(true);
@@ -128,8 +146,7 @@ export default function MealModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           description,
-          image_base64: imagePreview,
-          mime_type: imageMime || "image/jpeg",
+          images: inlineImages.length > 0 ? inlineImages : undefined,
         }),
       });
       const data = await res.json();
@@ -204,28 +221,32 @@ export default function MealModal({
         .map((t) => t.trim())
         .filter(Boolean);
 
-      let finalImageUrl: string | null = imagePreview || null;
-      if (finalImageUrl && finalImageUrl.startsWith("data:image/")) {
-        const upRes = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image_base64: finalImageUrl,
-            mime_type: imageMime || "image/jpeg",
-            folder: "meals",
-          }),
-        });
-        if (upRes.ok) {
-          const upData = await upRes.json();
-          if (upData?.url) finalImageUrl = upData.url;
-        }
-      }
+      // Upload all new base64 images to R2 in parallel (falls back to inline if no R2 binding)
+      const uploadedUrls = await Promise.all(
+        images.map(async (img) => {
+          if (!img.url.startsWith("data:image/")) return img.url;
+          const upRes = await fetch("/api/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image_base64: img.url,
+              mime_type: img.mimeType || "image/jpeg",
+              folder: "meals",
+            }),
+          });
+          if (upRes.ok) {
+            const upData = await upRes.json();
+            if (upData?.url) return String(upData.url);
+          }
+          return img.url;
+        })
+      );
 
       const payload = {
         ...(initialMeal ? { id: initialMeal.id } : { log_date: logDate }),
         meal_type: mealType,
         description: description.trim(),
-        image_url: finalImageUrl,
+        image_url: serializeImageUrls(uploadedUrls),
         kcal_min: Number(kcalMin) || 0,
         kcal_max: Math.max(Number(kcalMin) || 0, Number(kcalMax) || 0),
         protein_g: Number(proteinG) || 0,
@@ -266,7 +287,11 @@ export default function MealModal({
               {initialMeal ? "Sửa bữa ăn" : "Thêm bữa ăn"}
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Nhập mô tả, chọn ảnh hoặc nhấn <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]">Ctrl + V</kbd> để dán ảnh
+              Chọn nhiều ảnh hoặc nhấn{" "}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]">
+                Ctrl + V
+              </kbd>{" "}
+              nhiều lần (tối đa 8 ảnh)
             </p>
           </div>
           <button
@@ -303,7 +328,7 @@ export default function MealModal({
             ))}
           </div>
 
-          {/* Photo Drop / Paste Zone */}
+          {/* Multi-Photo Drop / Paste Zone */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -317,37 +342,47 @@ export default function MealModal({
                 : "border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/40 dark:bg-emerald-950/20"
             }`}
           >
-            <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
-            {imagePreview ? (
-              <div className="flex items-center gap-3">
-                <div className="relative shrink-0">
-                  <img
-                    src={imagePreview}
-                    alt="Ảnh món ăn"
-                    className="h-20 w-20 rounded-xl border border-emerald-200 dark:border-emerald-800 object-cover bg-white dark:bg-slate-800 shadow-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImagePreview(null);
-                      setImageMime(null);
-                    }}
-                    className="absolute -top-2 -right-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full p-0.5 text-slate-500 dark:text-slate-300 hover:text-rose-600 shadow-sm"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFile}
+              className="hidden"
+            />
+            {images.length > 0 ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap gap-2">
+                  {images.map((img, idx) => (
+                    <div key={idx} className="relative shrink-0">
+                      <img
+                        src={img.url}
+                        alt={`Ảnh món ${idx + 1}`}
+                        className="h-20 w-20 rounded-xl border border-emerald-200 dark:border-emerald-800 object-cover bg-white dark:bg-slate-800 shadow-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeImage(idx)}
+                        className="absolute -top-1.5 -right-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full p-0.5 text-slate-500 dark:text-slate-300 hover:text-rose-600 shadow-sm"
+                        title="Xóa ảnh"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {images.length < 8 && (
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="h-20 w-20 rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-700 flex flex-col items-center justify-center gap-0.5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/50 dark:hover:bg-emerald-900/30 transition text-[10px] font-semibold"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Thêm ảnh
+                    </button>
+                  )}
                 </div>
-                <div className="flex-1 min-w-0 space-y-1.5">
-                  <div className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
-                    Ảnh sẽ được lưu kèm bữa ăn
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  >
-                    <Camera className="w-3 h-3" /> Đổi ảnh
-                  </button>
+                <div className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                  Đã chọn <strong>{images.length} ảnh</strong> — AI sẽ tính gộp tất cả các món!
                 </div>
               </div>
             ) : (
@@ -358,10 +393,10 @@ export default function MealModal({
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
-                      Kéo thả / Chọn / Ctrl+V dán ảnh
+                      Chọn / Kéo thả / Ctrl+V nhiều ảnh
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Tự nén nhẹ để lưu & xem lại
+                      Tối đa 8 ảnh · tự nén & lưu R2
                     </div>
                   </div>
                 </div>
@@ -398,8 +433,8 @@ export default function MealModal({
               )}
               {analyzing
                 ? "AI đang phân tích..."
-                : imagePreview
-                  ? "AI phân tích ảnh & tính calo"
+                : images.length > 0
+                  ? `AI phân tích ${images.length} ảnh & tính calo`
                   : "AI ước tính calo từ mô tả"}
             </button>
           </div>
@@ -432,7 +467,7 @@ export default function MealModal({
             </div>
           </div>
 
-          {/* Quick summary badge if AI already filled macros */}
+          {/* Quick summary badge */}
           {!showAdvanced && (hasMacroSummary || aiNotes) && (
             <div className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 space-y-1">
               {hasMacroSummary && (

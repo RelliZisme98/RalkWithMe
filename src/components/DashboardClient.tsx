@@ -38,6 +38,7 @@ import {
   formatNumber,
   todayISO,
 } from "@/lib/domain";
+import { parseImageUrls } from "@/lib/imageUtils";
 import type { DashboardPayload, HealthStatus, Meal, PresetItem, Workout } from "@/lib/types";
 import MealModal from "./MealModal";
 import WorkoutModal from "./WorkoutModal";
@@ -69,7 +70,7 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [weightSaved, setWeightSaved] = useState(false);
-  const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{ urls: string[]; index: number; alt: string } | null>(null);
   const [generatingSummary, setGeneratingSummary] = useState(false);
   const [tweakMealId, setTweakMealId] = useState<string | null>(null);
   const [tweakText, setTweakText] = useState("");
@@ -871,22 +872,31 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                       } rounded-2xl p-4 hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition shadow-sm`}
                     >
                       <div className="flex items-start justify-between gap-4">
-                        {meal.image_url && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setLightboxImage({ src: meal.image_url!, alt: meal.description })
-                            }
-                            className="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"
-                            title="Xem ảnh lớn"
-                          >
-                            <img
-                              src={meal.image_url}
-                              alt={meal.description}
-                              className="w-16 h-16 sm:w-20 sm:h-20 object-cover group-hover:scale-105 transition"
-                            />
-                          </button>
-                        )}
+                        {(() => {
+                          const mealImgs = parseImageUrls(meal.image_url);
+                          if (mealImgs.length === 0) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightbox({ urls: mealImgs, index: 0, alt: meal.description })
+                              }
+                              className="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700"
+                              title={`Xem ${mealImgs.length} ảnh`}
+                            >
+                              <img
+                                src={mealImgs[0]}
+                                alt={meal.description}
+                                className="w-16 h-16 sm:w-20 sm:h-20 object-cover group-hover:scale-105 transition"
+                              />
+                              {mealImgs.length > 1 && (
+                                <span className="absolute bottom-1 right-1 bg-slate-900/80 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
+                                  +{mealImgs.length - 1}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })()}
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 mb-1.5">
                             <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-full">
@@ -1059,22 +1069,31 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
                       className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm hover:shadow-md transition"
                     >
                       <div className="flex items-start justify-between gap-3">
-                        {w.image_url && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setLightboxImage({ src: w.image_url!, alt: w.title })
-                            }
-                            className="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
-                            title="Xem ảnh Google Fit lớn"
-                          >
-                            <img
-                              src={w.image_url}
-                              alt={w.title}
-                              className="w-16 h-20 object-cover group-hover:scale-105 transition"
-                            />
-                          </button>
-                        )}
+                        {(() => {
+                          const wImgs = parseImageUrls(w.image_url);
+                          if (wImgs.length === 0) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightbox({ urls: wImgs, index: 0, alt: w.title })
+                              }
+                              className="shrink-0 group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
+                              title={`Xem ${wImgs.length} ảnh Google Fit`}
+                            >
+                              <img
+                                src={wImgs[0]}
+                                alt={w.title}
+                                className="w-16 h-20 object-cover group-hover:scale-105 transition"
+                              />
+                              {wImgs.length > 1 && (
+                                <span className="absolute bottom-1 right-1 bg-slate-900/80 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-md">
+                                  +{wImgs.length - 1}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })()}
                         <div className="min-w-0 flex-1">
                           <span
                             className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full uppercase ${
@@ -1225,25 +1244,60 @@ export default function DashboardClient({ initialData }: DashboardClientProps) {
         />
       )}
 
-      {/* Lightbox Image Viewer */}
-      {lightboxImage && (
+      {/* Lightbox Image Gallery Viewer */}
+      {lightbox && (
         <div
-          onClick={() => setLightboxImage(null)}
+          onClick={() => setLightbox(null)}
           className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <button
             type="button"
-            onClick={() => setLightboxImage(null)}
+            onClick={() => setLightbox(null)}
             className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white"
             title="Đóng"
           >
             <X className="w-6 h-6" />
           </button>
+          {lightbox.urls.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightbox((prev) =>
+                    prev
+                      ? { ...prev, index: (prev.index - 1 + prev.urls.length) % prev.urls.length }
+                      : null
+                  );
+                }}
+                className="absolute left-4 p-2.5 rounded-full bg-white/10 hover:bg-white/25 text-white"
+                title="Ảnh trước"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightbox((prev) =>
+                    prev ? { ...prev, index: (prev.index + 1) % prev.urls.length } : null
+                  );
+                }}
+                className="absolute right-4 p-2.5 rounded-full bg-white/10 hover:bg-white/25 text-white"
+                title="Ảnh sau"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 bg-black/60 text-white text-xs font-semibold px-3 py-1 rounded-full">
+                {lightbox.index + 1} / {lightbox.urls.length}
+              </div>
+            </>
+          )}
           <img
-            src={lightboxImage.src}
-            alt={lightboxImage.alt}
+            src={lightbox.urls[lightbox.index]}
+            alt={lightbox.alt}
             onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[88vh] rounded-2xl shadow-2xl border border-white/10 object-contain"
+            className="max-w-full max-h-[85vh] rounded-2xl shadow-2xl border border-white/10 object-contain"
           />
         </div>
       )}

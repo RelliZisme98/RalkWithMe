@@ -11,8 +11,9 @@ import {
   ChevronDown,
   ChevronUp,
   CalendarArrowUp,
+  Plus,
 } from "lucide-react";
-import { compressImageFile } from "@/lib/imageUtils";
+import { compressImageFile, parseImageUrls, serializeImageUrls } from "@/lib/imageUtils";
 import { formatDateVN } from "@/lib/domain";
 import type { Workout, WorkoutSource, WorkoutType } from "@/lib/types";
 
@@ -21,6 +22,11 @@ interface WorkoutModalProps {
   initialWorkout?: Workout | null;
   onClose: () => void;
   onSaved: (targetDate?: string) => void;
+}
+
+interface ImageEntry {
+  url: string;
+  mimeType: string;
 }
 
 export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved }: WorkoutModalProps) {
@@ -46,8 +52,9 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
   const [detectedDate, setDetectedDate] = useState<string | null>(initialWorkout?.detected_date || null);
   const [saveDate, setSaveDate] = useState<string>(initialWorkout?.log_date || logDate);
   const [aiNotes, setAiNotes] = useState("");
-  const [imagePreview, setImagePreview] = useState<string | null>(initialWorkout?.image_url || null);
-  const [imageMime, setImageMime] = useState<string | null>(initialWorkout?.image_url ? "image/jpeg" : null);
+  const [images, setImages] = useState<ImageEntry[]>(() =>
+    parseImageUrls(initialWorkout?.image_url).map((url) => ({ url, mimeType: "image/jpeg" }))
+  );
   const [showAdvanced, setShowAdvanced] = useState(Boolean(initialWorkout));
   const [isDragging, setIsDragging] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -55,61 +62,72 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const loadFile = useCallback(async (file: File) => {
-    if (!file.type.startsWith("image/")) {
+  const loadFiles = useCallback(async (fileList: File[]) => {
+    const valid = fileList.filter((f) => f.type.startsWith("image/"));
+    if (valid.length === 0) {
       setError("Vui lòng chọn file ảnh (JPG, PNG, WEBP...).");
       return;
     }
-    if (file.size > 12 * 1024 * 1024) {
-      setError("Ảnh tối đa 12 MB.");
-      return;
+    const added: ImageEntry[] = [];
+    for (const file of valid.slice(0, 6)) {
+      if (file.size > 12 * 1024 * 1024) continue;
+      try {
+        const { dataUrl, mimeType } = await compressImageFile(file, 960, 0.78);
+        added.push({ url: dataUrl, mimeType });
+      } catch {
+        // skip invalid
+      }
     }
-    try {
-      const { dataUrl, mimeType } = await compressImageFile(file, 960, 0.78);
-      setImagePreview(dataUrl);
-      setImageMime(mimeType);
+    if (added.length > 0) {
+      setImages((prev) => [...prev, ...added].slice(0, 6));
       setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Không xử lý được ảnh.");
     }
   }, []);
 
-  // Support Ctrl + V paste directly into modal
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
       const items = e.clipboardData?.items;
       if (!items) return;
+      const files: File[] = [];
       for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.type.startsWith("image/")) {
-          const file = item.getAsFile();
-          if (file) {
-            e.preventDefault();
-            loadFile(file);
-            return;
-          }
+        if (items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) files.push(f);
         }
+      }
+      if (files.length > 0) {
+        e.preventDefault();
+        loadFiles(files);
       }
     };
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
-  }, [loadFile]);
+  }, [loadFiles]);
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) loadFile(file);
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) loadFiles(files);
+    e.target.value = "";
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) loadFile(file);
+    const files = e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) loadFiles(files);
+  };
+
+  const removeImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleAnalyzeScreenshot = async () => {
-    if (!imagePreview || !imageMime) {
-      setError("Vui lòng chọn hoặc dán ảnh (Ctrl+V) Google Fit trước.");
+    const inlineImages = images
+      .filter((img) => img.url.startsWith("data:image/"))
+      .map((img) => ({ base64: img.url, mime_type: img.mimeType }));
+
+    if (inlineImages.length === 0) {
+      setError("Vui lòng chọn hoặc dán (Ctrl+V) ít nhất 1 ảnh Google Fit mới.");
       return;
     }
     setAnalyzing(true);
@@ -119,8 +137,7 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          image_base64: imagePreview,
-          mime_type: imageMime,
+          images: inlineImages,
           note: title,
         }),
       });
@@ -159,22 +176,25 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
     setSaving(true);
     setError(null);
     try {
-      let finalImageUrl: string | null = imagePreview || null;
-      if (finalImageUrl && finalImageUrl.startsWith("data:image/")) {
-        const upRes = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            image_base64: finalImageUrl,
-            mime_type: imageMime || "image/jpeg",
-            folder: "workouts",
-          }),
-        });
-        if (upRes.ok) {
-          const upData = await upRes.json();
-          if (upData?.url) finalImageUrl = upData.url;
-        }
-      }
+      const uploadedUrls = await Promise.all(
+        images.map(async (img) => {
+          if (!img.url.startsWith("data:image/")) return img.url;
+          const upRes = await fetch("/api/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              image_base64: img.url,
+              mime_type: img.mimeType || "image/jpeg",
+              folder: "workouts",
+            }),
+          });
+          if (upRes.ok) {
+            const upData = await upRes.json();
+            if (upData?.url) return String(upData.url);
+          }
+          return img.url;
+        })
+      );
 
       const payload = {
         ...(initialWorkout ? { id: initialWorkout.id } : {}),
@@ -183,7 +203,7 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
         source,
         title: title.trim(),
         video_url: videoUrl.trim() || null,
-        image_url: finalImageUrl,
+        image_url: serializeImageUrls(uploadedUrls),
         start_time: startTime || null,
         end_time: endTime || null,
         duration_min: Number(durationMin) || 0,
@@ -224,11 +244,11 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
               {initialWorkout ? "Sửa buổi tập" : "Thêm buổi tập"}
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Chọn ảnh Google Fit hoặc nhấn{" "}
+              Chọn nhiều ảnh Google Fit hoặc nhấn{" "}
               <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px]">
                 Ctrl + V
               </kbd>{" "}
-              để dán ảnh
+              (tối đa 6 ảnh)
             </p>
           </div>
           <button
@@ -268,7 +288,7 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
             </div>
           )}
 
-          {/* Screenshot Drop / Paste Zone */}
+          {/* Multi-Screenshot Drop / Paste Zone */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -282,50 +302,60 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
                 : "border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/40 dark:bg-indigo-950/20"
             }`}
           >
-            <input ref={fileRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
-            {imagePreview ? (
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFile}
+              className="hidden"
+            />
+            {images.length > 0 ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="relative shrink-0">
-                    <img
-                      src={imagePreview}
-                      alt="Google Fit preview"
-                      className="h-24 w-auto max-w-[120px] rounded-xl border border-indigo-200 dark:border-indigo-800 object-cover bg-white dark:bg-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setImagePreview(null);
-                        setImageMime(null);
-                      }}
-                      className="absolute -top-2 -right-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full p-0.5 text-slate-500 hover:text-rose-600"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="flex-1 space-y-2">
-                    <button
-                      type="button"
-                      onClick={handleAnalyzeScreenshot}
-                      disabled={analyzing}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50"
-                    >
-                      {analyzing ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      )}
-                      {analyzing ? "Đang đọc ảnh..." : "AI đọc ảnh Google Fit"}
-                    </button>
+                <div className="flex flex-wrap gap-2">
+                  {images.map((img, idx) => (
+                    <div key={idx} className="relative shrink-0">
+                      <img
+                        src={img.url}
+                        alt={`Google Fit ${idx + 1}`}
+                        className="h-24 w-auto max-w-[100px] rounded-xl border border-indigo-200 dark:border-indigo-800 object-cover bg-white dark:bg-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeImage(idx)}
+                        className="absolute -top-1.5 -right-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full p-0.5 text-slate-500 hover:text-rose-600"
+                        title="Xóa ảnh"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {images.length < 6 && (
                     <button
                       type="button"
                       onClick={() => fileRef.current?.click()}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200"
+                      className="h-24 w-16 rounded-xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 flex flex-col items-center justify-center gap-0.5 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100/50 dark:hover:bg-indigo-900/30 transition text-[10px] font-semibold"
                     >
-                      <Upload className="w-3 h-3" /> Đổi ảnh
+                      <Plus className="w-4 h-4" />
+                      Thêm
                     </button>
-                  </div>
+                  )}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleAnalyzeScreenshot}
+                  disabled={analyzing}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white text-xs font-semibold hover:bg-slate-800 dark:hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {analyzing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  )}
+                  {analyzing ? "Đang đọc ảnh..." : `AI đọc ${images.length} ảnh Google Fit`}
+                </button>
+
                 {aiNotes && (
                   <p className="text-xs text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5">
                     {aiNotes}
@@ -336,10 +366,10 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    Kéo thả / Chọn / Ctrl+V ảnh Google Fit
+                    Chọn / Kéo thả / Ctrl+V nhiều ảnh Google Fit
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Tự lưu ảnh & đọc bước, km, calo, nhịp tim
+                    Tối đa 6 ảnh · tự lưu R2 & đọc bước, km, calo
                   </div>
                 </div>
                 <button

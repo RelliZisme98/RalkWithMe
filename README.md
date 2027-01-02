@@ -10,11 +10,12 @@ Web app cá nhân theo dõi **thâm hụt calo**, **bữa ăn (text / ảnh / `C
 
 * **Tổng quan ngày:** 4 thẻ KPI (Đã nạp `min–max`, Dư địa còn lại, Vận động, Thâm hụt ước tính), thanh tiến độ cân nặng, thanh **Cân sáng** (tự cập nhật tiến độ + chống trùng `body_metrics`), cảm nhận sức khỏe, cảnh báo thông minh (ốm/đau đầu, natri cao, dưới BMR) và nút **`AI chốt sổ cuối ngày`**.
 * **Lịch check-in & Huy hiệu:** Lưới lịch tháng tô màu theo mức thâm hụt, đếm **Streak** liên tiếp & kỷ lục cao nhất, xem nhanh / mở nhật ký từng ngày và **9 huy hiệu / cột mốc** (Streak 3/7/14/30 ngày, Vượt chuẩn WHO 150 pts, Mốc 10.000 bước, Cột mốc 69/67/65 kg) kèm thanh tiến độ mở khóa.
-* **Bữa ăn:** Upload / kéo thả / **`Ctrl + V` dán ảnh** món ăn → Gemini tự tính calo `min–max`, macro (P/C/F), natri, tag & lưu ảnh thu nhỏ (có Lightbox xem lớn). Hỗ trợ **Sửa nhanh bằng ngôn ngữ tự nhiên với AI** (*"bỏ quẩy, bỏ hành phi, Pepsi size bé..."*) và **Lưu / xóa món quen (Presets)**.
+* **Bữa ăn:** Upload / kéo thả / **`Ctrl + V` dán nhiều ảnh cùng lúc** (tối đa 8 ảnh) → Gemini tự cộng gộp calo `min–max`, macro (P/C/F), natri, tag & lưu album ảnh thu nhỏ (có Lightbox chuyển `← / →`). Hỗ trợ **Sửa nhanh bằng ngôn ngữ tự nhiên với AI** (*"bỏ quẩy, bỏ hành phi, Pepsi size bé..."*) và **Lưu / xóa món quen (Presets)**.
 * **Lưu ảnh Cloudflare R2 *(tùy chọn, free 10 GB)*:** Khi gắn binding R2 (`IMAGES_BUCKET`), ảnh bữa ăn & Google Fit tự động upload lên R2 và chỉ lưu URL `/api/images/...` nhẹ trong Supabase Postgres. Nếu chưa bật R2, app vẫn tự fallback lưu ảnh nén inline bình thường.
-* **Tập luyện:** Upload / dán ảnh **Google Fit** → AI tự đọc số bước, km, calo, điểm nhịp tim, pace và **cảnh báo lệch ngày** kèm nút chuyển lưu đúng ngày. Hỗ trợ sửa/xóa buổi tập và nút chọn nhanh bài **Emi Wong**.
+* **Tập luyện:** Upload / dán **nhiều ảnh Google Fit** (tối đa 6 ảnh) → AI tự đọc số bước, km, calo, điểm nhịp tim, pace và **cảnh báo lệch ngày** kèm nút chuyển lưu đúng ngày. Hỗ trợ sửa/xóa buổi tập và nút chọn nhanh bài **Emi Wong**.
 * **Biểu đồ & PT:** 4 sub-tab (*Năng lượng & Thâm hụt*, *Vận động & Nhịp tim*, *Cân nặng & Macro*, ***Thống kê & Kỷ lục***) hỗ trợ cả nút nhanh `7 / 14 / 30 ngày` lẫn lọc tùy chỉnh **`Từ ngày → Đến ngày`**, dự phóng số tuần chạm cân mục tiêu, 5 thẻ kỷ lục cá nhân (PR), tỷ lệ giữ nhịp (%) và bảng chi tiết từng ngày.
 * **PWA & Web Icon:** Tích hợp sẵn favicon SVG (`src/app/icon.svg`) và icon cài app điện thoại (`public/icon.svg`, `public/manifest.json`).
+* **Bot Telegram check-in trực tiếp *(tùy chọn)*:** Nhắn mô tả/ảnh món ăn, ảnh Google Fit (kèm chú thích *fit / chạy / đi bộ*), `/weight 70.1`, `/today`, `/summary` ngay trên Telegram → tự gọi Gemini phân tích & lưu thẳng Supabase (kèm endpoint `/api/telegram/remind` để nhắc tối 21h).
 * **Tự tính BMR / TDEE (Mifflin-St Jeor):** Cập nhật trực tiếp (`onChange`) ngay trong form **Cài đặt mục tiêu cá nhân**.
 
 ---

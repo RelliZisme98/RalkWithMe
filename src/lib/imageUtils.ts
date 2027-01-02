@@ -1,7 +1,7 @@
 /**
- * Resize and compress an uploaded/pasted image file or data URL on the client
+ * Resize and compress an uploaded/pasted image file on the client
  * so it stays sharp enough for AI Vision & card thumbnails (~50-120 KB)
- * and loads quickly directly from Supabase Postgres (image_url).
+ * and loads quickly from Cloudflare R2 or Supabase Postgres.
  */
 export function compressImageFile(file: File, maxWidth = 960, quality = 0.72): Promise<{
   dataUrl: string;
@@ -33,4 +33,35 @@ export function compressImageFile(file: File, maxWidth = 960, quality = 0.72): P
     };
     reader.readAsDataURL(file);
   });
+}
+
+/**
+ * Parse `image_url` column safely: supports null, a single URL/dataURL string,
+ * or a JSON array string of multiple URLs (zero DB schema migration required).
+ */
+export function parseImageUrls(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((x): x is string => typeof x === "string" && x.trim().length > 0);
+      }
+    } catch {
+      // fall through as single string
+    }
+  }
+  return [trimmed];
+}
+
+/**
+ * Serialize 0, 1, or many image URLs into the `image_url` TEXT column.
+ */
+export function serializeImageUrls(urls: string[]): string | null {
+  const clean = urls.map((u) => u.trim()).filter(Boolean);
+  if (clean.length === 0) return null;
+  if (clean.length === 1) return clean[0];
+  return JSON.stringify(clean);
 }
