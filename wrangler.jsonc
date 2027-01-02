@@ -7,18 +7,13 @@
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
-  }
-  // Tùy chọn: Bật Cloudflare R2 để lưu ảnh bữa ăn & Google Fit (miễn phí 10 GB)
-  // 1. Tạo R2 bucket tên "rellia-fit-images" trên Cloudflare Dashboard
-  // 2. Bỏ comment khối bên dưới rồi push lại Git:
-  // ,
-  // "r2_buckets": [
-  //   {
-  //     "binding": "IMAGES_BUCKET",
-  //     "bucket_name": "rellia-fit-images"
-  //   }
-  // ]
-  //
+  },
+  "r2_buckets": [
+    {
+      "binding": "IMAGES_BUCKET",
+      "bucket_name": "rellia-fit-images"
+    }
+  ]
   // KHÔNG ghi DATABASE_URL, SUPABASE_SECRET_KEY hoặc GEMINI_API_KEY vào file này (vì repo public)!
   // Hãy thêm qua Cloudflare Dashboard (Settings -> Variables and Secrets).
 }
