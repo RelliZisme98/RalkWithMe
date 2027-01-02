@@ -364,7 +364,12 @@ export async function analyzeWorkoutImageWithAI(
   const vnToday = todayISO();
   const multiNote =
     images.length > 1
-      ? `Người dùng gửi ${images.length} ảnh — hãy kết hợp thông tin chính xác nhất từ các ảnh (nếu 1 ảnh là buổi tập chi tiết và 1 ảnh là tổng kết ngày/bản đồ, ưu tiên tránh cộng trùng cùng 1 buổi tập).`
+      ? `Người dùng gửi ${images.length} ảnh Google Fit cùng lúc. Hãy ĐỌC TẤT CẢ ${images.length} ảnh:
+- Nếu 1 ảnh là buổi tập chi tiết (ví dụ đi bộ/chạy nhẹ chiều) và 1 ảnh là TỔNG KẾT CẢ NGÀY:
+  + Giữ \`kcal_min\`/\`kcal_max\` là lượng calo CỦA BUỔI TẬP (KHÔNG lấy calo tổng cả ngày có cả BMR ~1.700-2.000 kcal vì app sẽ tự cộng BMR/TDEE nền riêng).
+  + Lấy \`steps\` và \`distance_km\` và \`heart_points\` ưu tiên từ ảnh TỔNG KẾT CẢ NGÀY (vì con số lớn hơn, phản ánh đúng vận động cả ngày).
+  + Giữ \`start_time\`, \`end_time\`, \`pace\`, \`duration_min\` từ ảnh buổi tập (hoặc tổng phút vận động nếu hợp lý).
+- Trong \`ai_notes\`, BẮT BUỘC tóm tắt ngắn số liệu đọc được từ CẢ ${images.length} ảnh để người dùng biết AI đã đọc đủ.`
       : "";
   const prompt = `Bạn là trợ lý đọc ảnh chụp màn hình ứng dụng Google Fit / Strava / Apple Fitness.
 Ngày hiện tại theo múi giờ Việt Nam (UTC+7) là: ${vnToday}.
