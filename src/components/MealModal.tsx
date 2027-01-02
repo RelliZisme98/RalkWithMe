@@ -15,7 +15,12 @@ import {
   Plus,
 } from "lucide-react";
 import { MEAL_TYPE_LABELS, getSuggestedMealType } from "@/lib/domain";
-import { compressImageFile, parseImageUrls, serializeImageUrls } from "@/lib/imageUtils";
+import {
+  compressImageFile,
+  parseImageUrls,
+  serializeImageUrls,
+  urlToInlineImage,
+} from "@/lib/imageUtils";
 import type { Meal, MealType, SodiumLevel } from "@/lib/types";
 
 interface MealModalProps {
@@ -130,17 +135,17 @@ export default function MealModal({
   };
 
   const handleAnalyze = async () => {
-    const inlineImages = images
-      .filter((img) => img.url.startsWith("data:image/"))
-      .map((img) => ({ base64: img.url, mime_type: img.mimeType }));
-
-    if (!description.trim() && inlineImages.length === 0) {
-      setError("Hãy tải/dán ảnh món ăn mới (Ctrl+V) hoặc nhập mô tả trước khi bấm phân tích AI.");
+    if (!description.trim() && images.length === 0) {
+      setError("Hãy tải/dán ảnh món ăn (Ctrl+V) hoặc nhập mô tả trước khi bấm phân tích AI.");
       return;
     }
     setAnalyzing(true);
     setError(null);
     try {
+      const inlineImages =
+        images.length > 0
+          ? await Promise.all(images.map((img) => urlToInlineImage(img.url, img.mimeType)))
+          : [];
       const res = await fetch("/api/ai/meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

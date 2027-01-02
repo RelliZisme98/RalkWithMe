@@ -65,3 +65,29 @@ export function serializeImageUrls(urls: string[]): string | null {
   if (clean.length === 1) return clean[0];
   return JSON.stringify(clean);
 }
+
+/**
+ * Convert an image URL (either already a `data:image/...` base64 URL or a
+ * saved `/api/images/...` R2 URL) into an inline base64 payload for Gemini AI.
+ */
+export async function urlToInlineImage(
+  url: string,
+  fallbackMime = "image/jpeg"
+): Promise<{ base64: string; mime_type: string }> {
+  if (url.startsWith("data:image/")) {
+    return { base64: url, mime_type: fallbackMime };
+  }
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error("Không tải lại được ảnh đã lưu để AI phân tích.");
+  }
+  const blob = await res.blob();
+  const mime_type = blob.type || fallbackMime;
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Không đọc được dữ liệu ảnh."));
+    reader.onload = () => resolve(String(reader.result));
+    reader.readAsDataURL(blob);
+  });
+  return { base64: dataUrl, mime_type };
+}

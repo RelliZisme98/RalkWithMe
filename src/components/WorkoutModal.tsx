@@ -13,7 +13,12 @@ import {
   CalendarArrowUp,
   Plus,
 } from "lucide-react";
-import { compressImageFile, parseImageUrls, serializeImageUrls } from "@/lib/imageUtils";
+import {
+  compressImageFile,
+  parseImageUrls,
+  serializeImageUrls,
+  urlToInlineImage,
+} from "@/lib/imageUtils";
 import { formatDateVN } from "@/lib/domain";
 import type { Workout, WorkoutSource, WorkoutType } from "@/lib/types";
 
@@ -122,17 +127,16 @@ export default function WorkoutModal({ logDate, initialWorkout, onClose, onSaved
   };
 
   const handleAnalyzeScreenshot = async () => {
-    const inlineImages = images
-      .filter((img) => img.url.startsWith("data:image/"))
-      .map((img) => ({ base64: img.url, mime_type: img.mimeType }));
-
-    if (inlineImages.length === 0) {
-      setError("Vui lòng chọn hoặc dán (Ctrl+V) ít nhất 1 ảnh Google Fit mới.");
+    if (images.length === 0) {
+      setError("Vui lòng chọn hoặc dán (Ctrl+V) ít nhất 1 ảnh Google Fit.");
       return;
     }
     setAnalyzing(true);
     setError(null);
     try {
+      const inlineImages = await Promise.all(
+        images.map((img) => urlToInlineImage(img.url, img.mimeType))
+      );
       const res = await fetch("/api/ai/workout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
